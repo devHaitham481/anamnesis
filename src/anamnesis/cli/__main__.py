@@ -210,12 +210,15 @@ def cmd_status(settings: Settings, _: argparse.Namespace) -> int:
     archive = archive_view.load(settings)
     con = console()
     con.print()
-    con.print(archive_view.render_archive(archive, retention_days=claude_code_cleanup_days()))
-    con.print(Text(f"  {_tilde(settings.data_dir)}", style=MUTED))
+    states = tool_states()
+    connected = sum(state == "connected" for _, state in states)
+    con.print(
+        archive_view.render_archive(
+            archive, retention_days=claude_code_cleanup_days(), connected=connected
+        )
+    )
     con.print()
-    con.print(archive_view.render_lookups(archive))
-    con.print()
-    con.print(archive_view.render_tools(tool_states()))
+    con.print(archive_view.render_tools(states))
     missing = archive_view.missing_exports(archive)
     if missing:
         con.print()
@@ -227,6 +230,8 @@ def cmd_status(settings: Settings, _: argparse.Namespace) -> int:
     else:
         con.print(heading("SYNC", f"through {'your node ' if cfg.node else ''}{cfg.where}"))
         cmd_devices(settings, argparse.Namespace())
+    con.print()
+    con.print(Text(f"memory in {_tilde(settings.data_dir)}", style=MUTED))
     con.print()
     return 0
 

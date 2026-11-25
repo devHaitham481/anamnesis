@@ -236,3 +236,9 @@ Checked against open-source parsers and docs updated in 2025–26 (no Cursor ins
 ## README: shorter first read
 
 - One badge row plus the tool row; the name note is a two-line quote; install is one paragraph with the rest folded; one command block; the node is three commands; the duplicate TUI screenshot, keys text and commands list are gone; a Contributing section asks for importers (Antigravity, Cursor agent CLI). 248 to 179 lines.
+
+## Sharper look: pixel wordmark
+
+- `look.wordmark()` draws `> ANAMNESIS█` in 5x7 pixel letters with half blocks and a peach-to-rust gradient (62 columns, 4 rows).
+- `anam status` opens with a titled frame: wordmark, divider, ARCHIVE (per tool) and MEMORY (conversations, messages, since, kept, agent lookups) columns, connected tools in the frame, then a hint bar. Section headings are uppercase labels instead of pills.
+- The TUI header shows the wordmark and the numbers on terminals of 100x34 and larger, one line otherwise.

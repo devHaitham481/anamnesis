@@ -45,7 +45,7 @@ async def test_opens_latest_conversation_read_only(service: MemoryService) -> No
         assert app.sub_title == "Deploys · Claude Code · /w/api"
         assert [i.has_class("current") for i in app.query(ThreadItem)] == [True, False]
         status = str(app.query_one("#status").render())
-        assert "2 conversations · 1 tool · semantic search" in status
+        assert all(s in status for s in ("2 conversations", "1 tool", "semantic search"))
         assert not app.query("#model")  # no model picker: this is not a chat client
         await app._refresh_threads()  # a sidebar refresh keeps the full subtitle
         assert app.sub_title == "Deploys · Claude Code · /w/api"
@@ -137,7 +137,7 @@ async def test_app_creates_and_closes_its_own_service(settings) -> None:  # type
     async with app.run_test(size=(100, 30)) as pilot:
         await wait_until(pilot, lambda: ready(app))
         assert app.service is not None and app.service.index is None
-        assert "keyword search only" in str(app.query_one("#status").render())
+        assert "keyword search" in str(app.query_one("#status").render())
     assert app.service.db._conn is None  # closed on exit
     assert s.db_path.exists()
 

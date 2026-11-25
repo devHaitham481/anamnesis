@@ -11,6 +11,11 @@ Screen {
     margin-bottom: 1;
 }
 
+#topbar.big {
+    height: 4;
+    margin: 1 0 1 0;
+}
+
 #brand {
     width: auto;
 }

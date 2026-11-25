@@ -12,6 +12,7 @@ import logging
 import time
 from datetime import datetime
 
+from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -23,12 +24,14 @@ from anamnesis.cli.commands import Command, CommandError, help_text, is_command,
 from anamnesis.cli.look import (
     BLURRED,
     MUTED,
+    PEACH,
     RUST,
     fuzzy_score,
     pill,
     project_name,
     relative_time,
     snippet,
+    wordmark,
 )
 from anamnesis.cli.widgets import (
     MARKDOWN_STYLES,
@@ -47,6 +50,7 @@ log = logging.getLogger(__name__)
 # A conversation opens with its latest PAGE messages; earlier ones load as you scroll up.
 PAGE = 40
 DELETE_CONFIRM_SECONDS = 10.0
+BIG_HEADER_ROWS = 34  # terminal height from which the header shows the pixel wordmark
 EMPTY_HINT = (
     "Nothing in memory yet.\n\n"
     "Run /sync to import your Claude Code, Codex, Gemini CLI and Cursor history, or\n"
@@ -87,6 +91,7 @@ class AnamnesisApp(App[None]):
         self._has_earlier = False
         self._loading_earlier = False
         self._filter = ""  # fuzzy filter typed in the search box
+        self._stats: list[tuple[str, str]] = []  # header numbers: (label, value)
 
     # ---------- layout ----------
 
@@ -120,7 +125,36 @@ class AnamnesisApp(App[None]):
     def on_mount(self) -> None:
         self.watch(self.view, "scroll_y", self._scrolled, init=False)
         self.watch(self.screen, "focused", self._focus_moved)
+        self._fit_header()
         self._initialize()
+
+    def on_resize(self) -> None:
+        self._fit_header()
+
+    def _fit_header(self) -> None:
+        """The pixel wordmark when there's room for it, a one-line bar otherwise."""
+        big = self.size.height >= BIG_HEADER_ROWS and self.size.width >= 100
+        bar = self.query_one("#topbar")
+        bar.set_class(big, "big")
+        self.query_one("#brand", Label).update(wordmark() if big else pill("ANAMNESIS"))
+        self._render_status()
+
+    def _render_status(self) -> None:
+        stats = self._stats
+        status = self.query_one("#status", Static)
+        if not stats:
+            status.update("Loading memory…")
+            return
+        if self.query_one("#topbar").has_class("big"):
+            text = Text(justify="right")
+            for i, (key, value) in enumerate(stats):
+                text.append(value, style=f"bold {PEACH}")
+                text.append(f" {key}", style=MUTED)
+                if i < len(stats) - 1:
+                    text.append("\n")
+            status.update(text)
+        else:
+            status.update(" · ".join(f"{v} {k}" for k, v in stats))
 
     def _focus_moved(self, focused: Widget | None) -> None:
         """Light up the panel that has focus.
@@ -197,11 +231,13 @@ class AnamnesisApp(App[None]):
         if self.service is None:
             return
         counts = await self.svc.source_counts()
-        mode = "semantic search" if self.svc.semantic else "keyword search only"
         n, k = sum(counts.values()), len(counts)
-        self.query_one("#status", Static).update(
-            f"{n} conversation{'s' if n != 1 else ''} · {k} tool{'s' if k != 1 else ''} · {mode}"
-        )
+        self._stats = [
+            ("conversation" if n == 1 else "conversations", f"{n:,}"),
+            ("tool" if k == 1 else "tools", str(k)),
+            ("search", "semantic" if self.svc.semantic else "keyword"),
+        ]
+        self._render_status()
 
     def _show_empty(self) -> None:
         self.view.remove_children()

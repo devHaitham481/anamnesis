@@ -21,13 +21,15 @@ from anamnesis.cli.look import (
     FG,
     GREEN,
     MUTED,
+    PEACH,
     RUST,
-    bar,
-    card,
     dot,
+    frame,
     heading,
+    hints,
     indent,
-    source_color,
+    section,
+    wordmark,
 )
 from anamnesis.config import Settings
 from anamnesis.core.models import SOURCE_LABELS
@@ -100,57 +102,86 @@ def _plural(n: int, word: str) -> str:
     return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
-def render_archive(archive: Archive, *, retention_days: int | None = None) -> RenderableType:
-    """The headline card: totals, one bar per tool, what was kept, Claude Code's deletion."""
+def version() -> str:
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as dist_version
+
+    try:
+        return dist_version("anamnesis-cli")
+    except PackageNotFoundError:
+        return "dev"
+
+
+def render_archive(
+    archive: Archive, *, retention_days: int | None = None, connected: int | None = None
+) -> RenderableType:
+    """The headline: the wordmark, then what's archived per tool and the memory's vitals."""
+    subtitle = None
+    if connected is not None:
+        mark = GREEN if connected else FAINT
+        subtitle = Text.assemble(("● ", mark), (f"{_plural(connected, 'tool')} connected", MUTED))
     if not archive.conversations:
-        return card(
-            heading("ARCHIVE", "nothing archived yet"),
-            Text(""),
+        body: RenderableType = Group(
+            section("ARCHIVE"),
+            Text("nothing archived yet", style=FG),
             Text("Run `anam sync`, or `anam import` an export.", style=MUTED),
         )
-    totals = Text.assemble(
-        (f"{archive.conversations:,}", f"bold {RUST}"),
-        (" conversations   ", MUTED),
-        (f"{archive.messages:,}", f"bold {FG}"),
-        (" messages", MUTED),
-    )
-    if archive.first:
-        totals.append(f"   since {_date(archive.first)}", style=MUTED)
+        return frame(wordmark(), body, title=f"anamnesis {version()}", subtitle=subtitle)
 
-    table = Table.grid(padding=(0, 2))
-    for justify in ("left", "right", "left", "left"):
-        table.add_column(justify=justify)
-    top = max(n for n, _ in archive.sources.values())
+    tools = Table.grid(padding=(0, 1))
+    for justify in ("left", "right", "left"):
+        tools.add_column(justify=justify, no_wrap=True)
     ranked = sorted(archive.sources.items(), key=lambda kv: -kv[1][0])
     for source, (n, week) in ranked:
-        table.add_row(
+        tools.add_row(
             Text.assemble(dot(source), (SOURCE_LABELS.get(source, source), FG)),
-            Text(f"{n:,}", style="bold"),
-            bar(n, top, color=source_color(source)),
-            Text(f"+{week} this week", style=GREEN) if week else Text(""),
+            Text(f"{n:,}", style=f"bold {PEACH}"),
+            Text(f"+{week}", style=GREEN) if week else Text(""),
         )
 
-    rows: list[RenderableType] = [heading("ARCHIVE", "every conversation, kept"), Text(""), totals]
-    rows += [Text(""), table]
-    notes: list[Text] = []
-    for label, n in archive.kept.items():
-        notes.append(
-            Text.assemble(
-                ("✓ ", GREEN), (f"Kept {_plural(n, 'session')} that {label} has since deleted", FG)
-            )
-        )
+    vitals = Table.grid(padding=(0, 2))
+    vitals.add_column(style=MUTED, no_wrap=True)
+    vitals.add_column(style=PEACH, no_wrap=True)
+    vitals.add_row("conversations", f"{archive.conversations:,}")
+    vitals.add_row("messages", f"{archive.messages:,}")
+    if archive.first:
+        vitals.add_row("since", _date(archive.first))
+    kept = sum(archive.kept.values())
+    if kept:
+        vitals.add_row("kept", f"{_plural(kept, 'deleted session')}")
+    vitals.add_row("agents", f"{_plural(archive.lookups, 'lookup')} this week")
+
+    columns = Table.grid(padding=(0, 4))
+    columns.add_column()
+    columns.add_column()
+    columns.add_row(section("ARCHIVE"), section("MEMORY"))
+    columns.add_row(tools, vitals)
+
+    rows: list[RenderableType] = [
+        frame(wordmark(), columns, title=f"anamnesis {version()}", subtitle=subtitle)
+    ]
     if deletes_history(retention_days):
-        notes.append(
-            Text.assemble(
-                ("! ", AMBER),
-                (f"Claude Code deletes its own copies after {retention_days} days. ", MUTED),
-                ("anam keep", f"bold {RUST}"),
-                (" stops that.", MUTED),
+        rows.append(
+            indent(
+                Text.assemble(
+                    ("! ", AMBER),
+                    (f"Claude Code deletes sessions unused for {retention_days} days. ", MUTED),
+                    ("anam keep", f"bold {RUST}"),
+                    (" stops that.", MUTED),
+                )
             )
         )
-    if notes:
-        rows += [Text(""), *notes]
-    return card(*rows)
+    rows.append(Text(""))
+    rows.append(
+        indent(
+            hints(
+                ("anam <words>", "search"),
+                ("anam", "browse"),
+                ("anam import", "add exports"),
+            )
+        )
+    )
+    return Group(*rows)
 
 
 def render_lookups(archive: Archive) -> Text:

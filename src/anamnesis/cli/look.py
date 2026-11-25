@@ -17,6 +17,7 @@ from rich import box
 from rich.console import Console, Group, RenderableType
 from rich.padding import Padding
 from rich.panel import Panel
+from rich.rule import Rule
 from rich.text import Text
 
 # ---------- palette (same as the website and logo) ----------
@@ -31,6 +32,8 @@ BLURRED = "#2f2b27"
 GREEN = "#5fbf8f"
 AMBER = "#e0b050"
 RED = "#e5534b"
+PEACH = "#f0a868"  # values in panels
+EDGE = "#5c4535"  # panel borders: warm, quiet
 
 SOURCE_COLORS = {
     "claude-code": "#d97757",
@@ -59,11 +62,48 @@ def pill(label: str, color: str = RUST, fg: str = BG) -> Text:
 
 
 def heading(label: str, note: str = "", color: str = RUST) -> Text:
-    """A pill followed by a muted note, used to start each section."""
-    text = pill(label, color)
+    """An uppercase label followed by a muted note, used to start each section."""
+    text = section(label, color)
     if note:
         text.append(f"  {note}", style=MUTED)
     return text
+
+
+def section(label: str, color: str = RUST) -> Text:
+    """`ARCHIVE`: a bold uppercase label, like a column header in a panel."""
+    return Text.assemble((label.upper(), f"bold {color}"))
+
+
+def hints(*pairs: tuple[str, str]) -> Text:
+    """A hint bar: `anam import add exports   anam keep ...`, keys bright, words quiet."""
+    out = Text()
+    for i, (key, what) in enumerate(pairs):
+        if i:
+            out.append("    ")
+        out.append(key, style=f"bold {RUST}")
+        out.append(f" {what}", style=MUTED)
+    return out
+
+
+def frame(
+    head: RenderableType,
+    body: RenderableType,
+    *,
+    title: str = "",
+    subtitle: Text | None = None,
+) -> Panel:
+    """The headline panel: a titled frame, the wordmark, a divider, then the panel body."""
+    return Panel(
+        Group(head, Text(""), Rule(style=EDGE, characters="─"), Text(""), body),
+        box=box.ROUNDED,
+        border_style=EDGE,
+        title=Text(f" {title} ", style=MUTED) if title else None,
+        title_align="left",
+        subtitle=subtitle,
+        subtitle_align="right",
+        padding=(1, 3),
+        expand=False,
+    )
 
 
 def card(*rows: RenderableType, width: int | None = None, color: str = FAINT) -> Panel:
@@ -174,3 +214,56 @@ def fuzzy_score(query: str, text: str) -> float | None:
             score += 5.0 * len(word)  # the plain substring beats a scattered match
         total += score
     return total
+
+
+# ---------- the pixel wordmark ----------
+
+# 5x7 pixel glyphs (4 wide for ">" and the cursor block, 3 for "I"), drawn with half blocks so
+# each pixel is roughly square: 7 pixel rows fit in 4 terminal rows.
+_GLYPHS = {
+    ">": ["#...", "##..", ".##.", "..##", ".##.", "##..", "#..."],
+    "A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+    "E": ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+    "I": ["###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"],
+    "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+    "N": ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+    "S": [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
+    "█": ["####"] * 7,
+}
+# Light peach at the top fading into rust, like the logo.
+_WORDMARK_TOP = (0xF6, 0xD2, 0xA8)
+_WORDMARK_BOTTOM = (0xE0, 0x7A, 0x4F)
+
+
+def _blend(t: float) -> str:
+    r, g, b = (round(a + (z - a) * t) for a, z in zip(_WORDMARK_TOP, _WORDMARK_BOTTOM, strict=True))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def wordmark(word: str = "ANAMNESIS") -> Text:
+    """`> ANAMNESIS█` in pixel letters with a vertical gradient (62 columns, 4 rows)."""
+    glyphs = [_GLYPHS[">"], None, *(_GLYPHS[c] for c in word), None, _GLYPHS["█"]]
+    rows = ["" for _ in range(8)]
+    for glyph in glyphs:
+        for y in range(8):
+            if glyph is None:
+                rows[y] += "."  # extra gap around the word
+            else:
+                rows[y] += (glyph[y] if y < 7 else "." * len(glyph[0])) + "."
+    colors = [_blend(y / 6) for y in range(8)]
+    out = Text(no_wrap=True)
+    for line in range(4):
+        top, bottom = rows[2 * line], rows[2 * line + 1]
+        for x in range(len(top) - 1):
+            up, down = top[x] == "#", bottom[x] == "#"
+            if up and down:
+                out.append("▀", style=f"{colors[2 * line]} on {colors[2 * line + 1]}")
+            elif up:
+                out.append("▀", style=colors[2 * line])
+            elif down:
+                out.append("▄", style=colors[2 * line + 1])
+            else:
+                out.append(" ")
+        if line < 3:
+            out.append("\n")
+    return out
