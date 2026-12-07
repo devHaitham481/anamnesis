@@ -19,6 +19,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from anamnesis.config import Settings, load_settings
+from anamnesis.core.db import ThreadNotFoundError
 from anamnesis.core.formatting import (  # noqa: F401  (format_* re-exported)
     format_hits,
     format_threads,
@@ -169,7 +170,13 @@ def build_server(
     async def get_conversation(thread_id: str, last_n: int = 40) -> str:
         """Read a stored conversation (the most recent `last_n` messages) by its thread id."""
         svc = _service()
-        thread = await svc.get_thread(thread_id)
+        try:
+            thread = await svc.get_thread(thread_id)
+        except ThreadNotFoundError:
+            raise ToolError(
+                f"No conversation with id {thread_id!r}. Use the thread id from a search_memory "
+                'result ("thread …") or from recent_conversations.'
+            ) from None
         msgs = await svc.messages(thread_id, limit=max(1, min(last_n, 200)))
         await _record("get_conversation", thread.title)
         head = f"{thread.title} — {_label(thread.source)}" + (

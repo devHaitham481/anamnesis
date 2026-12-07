@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 
@@ -9,12 +10,25 @@ import uvicorn
 from dotenv import load_dotenv
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     load_dotenv(override=False)
+    ap = argparse.ArgumentParser(
+        prog="anam-web", description="The memory browser in your web browser."
+    )
+    ap.add_argument(
+        "--host",
+        default=os.environ.get("ANAMNESIS_HOST", "127.0.0.1"),
+        help="address to listen on (default 127.0.0.1: this computer only)",
+    )
+    ap.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("ANAMNESIS_PORT", "8000")),
+        help="port (default 8000)",
+    )
+    a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    host = os.environ.get("ANAMNESIS_HOST", "127.0.0.1")
-    port = int(os.environ.get("ANAMNESIS_PORT", "8000"))
-    uvicorn.run("anamnesis.web.main:app", host=host, port=port)
+    uvicorn.run("anamnesis.web.main:app", host=a.host, port=a.port)
 
 
 if __name__ == "__main__":

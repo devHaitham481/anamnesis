@@ -98,8 +98,8 @@ _STOPWORDS = frozenset(
 )
 
 
-def _fts_query(text: str) -> str | None:
-    """Turn free text into a safe FTS5 query: quoted tokens, OR-ed, prefix-matched.
+def _fts_query(text: str, all_words: bool = False) -> str | None:
+    """Turn free text into a safe FTS5 query: quoted tokens, OR-ed (or AND-ed), prefix-matched.
 
     Filler words are dropped (they match everything and drown out the real terms) unless the
     query consists only of them.
@@ -109,7 +109,7 @@ def _fts_query(text: str) -> str | None:
     tokens = meaningful or tokens
     if not tokens:
         return None
-    return " OR ".join(f'"{t}"*' for t in tokens)
+    return (" AND " if all_words else " OR ").join(f'"{t}"*' for t in tokens)
 
 
 class Database:
@@ -370,20 +370,31 @@ class Database:
         source: str | None = None,
         project: str | None = None,
     ) -> list[SearchHit]:
-        """Keyword search via FTS5 (bm25-ranked), optionally limited to one source/project."""
-        fts = _fts_query(query)
-        if fts is None:
+        """Keyword search via FTS5 (bm25-ranked), optionally limited to one source/project.
+
+        Messages with every word come first; the rest is filled with messages that have only some
+        of them, marked `match="partial"` so a reader can tell a coincidence from a real hit.
+        """
+        every, some = _fts_query(query, all_words=True), _fts_query(query)
+        if some is None:
             return []
         where, params = _thread_filter(source, project)
         extra = where.replace("WHERE", "AND", 1)
-        rows = await self._fetchall(
+        sql = (
             "SELECT m.id, m.thread_id, m.role, m.content, m.created_at, t.title, t.source, "
             "t.project, bm25(messages_fts) AS rank "
             "FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid "
             "JOIN threads t ON t.id = m.thread_id "
-            f"WHERE messages_fts MATCH ? {extra} ORDER BY rank LIMIT ?",
-            (fts, *params, limit),
+            f"WHERE messages_fts MATCH ? {extra} ORDER BY rank LIMIT ?"
         )
+        rows = list(await self._fetchall(sql, (every, *params, limit)))
+        partial: set[int] = set()
+        if len(rows) < limit and some != every:
+            seen = {r["id"] for r in rows}
+            extra_rows = await self._fetchall(sql, (some, *params, limit))
+            more = [r for r in extra_rows if r["id"] not in seen]
+            partial = {r["id"] for r in more}
+            rows += more[: limit - len(rows)]
         return [
             SearchHit(
                 message_id=r["id"],
@@ -393,6 +404,7 @@ class Database:
                 score=-float(r["rank"]),
                 thread_title=r["title"],
                 source=r["source"],
+                match="partial" if r["id"] in partial else None,
                 project=r["project"],
                 created_at=r["created_at"],
             )

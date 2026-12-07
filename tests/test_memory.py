@@ -83,6 +83,27 @@ async def test_keyword_search_ignores_filler_words(service: MemoryService) -> No
     assert [h.content for h in hits] == ["we picked lancedb because it is embedded"]
 
 
+async def test_keyword_hits_with_every_word_come_first_and_partials_are_marked(
+    service: MemoryService,
+) -> None:
+    await service.import_conversation(conv("a", "nothing to promote, production matches staging"))
+    await service.import_conversation(conv("b", "the staging deploy of billing failed again"))
+    await service.import_conversation(conv("c", "billing deploy on staging works now"))
+    hits = await service.db.search_messages("staging billing deploy", limit=5)
+    full = [h.content for h in hits if h.match is None]
+    partial = [h.content for h in hits if h.match == "partial"]
+    assert set(full) == {
+        "the staging deploy of billing failed again",
+        "billing deploy on staging works now",
+    }
+    assert partial == ["nothing to promote, production matches staging"]
+    assert [h.match for h in hits][: len(full)] == [None] * len(full)  # whole matches first
+    assert "partial match" in mcp_server.format_hits(hits)
+    # a query that no message contains in full: only partial matches, all marked
+    junk = await service.db.search_messages("xyzzy plugh nothing matches", limit=5)
+    assert junk and all(h.match == "partial" for h in junk)
+
+
 async def test_remember_appends_to_topic_note(service: MemoryService) -> None:
     t1 = await service.remember("User prefers pnpm over npm in all repos.", topic="preferences")
     t2 = await service.remember("Deploys go through GitHub Actions only.", topic="Preferences")
@@ -230,6 +251,12 @@ async def test_mcp_tools(service: MemoryService) -> None:
         assert "Vector store" in recent
         convo = _text(await server.call_tool("get_conversation", {"thread_id": thread.id}))
         assert "because it is embedded" in convo
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        with pytest.raises(
+            ToolError, match="No conversation with id 'no-such-thread'.*recent_conv"
+        ):
+            await server.call_tool("get_conversation", {"thread_id": "no-such-thread"})
         saved = _text(
             await server.call_tool("remember", {"note": "Use uv, not pip.", "topic": "anamnesis"})
         )

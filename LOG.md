@@ -242,3 +242,13 @@ Checked against open-source parsers and docs updated in 2025–26 (no Cursor ins
 - `look.wordmark()` draws `> ANAMNESIS█` in 5x7 pixel letters with half blocks and a peach-to-rust gradient (62 columns, 4 rows).
 - `anam status` opens with a titled frame: wordmark, divider, ARCHIVE (per tool) and MEMORY (conversations, messages, since, kept, agent lookups) columns, connected tools in the frame, then a hint bar. Section headings are uppercase labels instead of pills.
 - The TUI header shows the wordmark and the numbers on terminals of 100x34 and larger, one line otherwise.
+
+## 2026-12-07 — Release testing
+
+- **Real data:** ran the current code against this Mac's real Claude Code history into a throwaway archive (deleted afterwards): 9,557 messages, first sync 3.7 min (embedding), incremental 0.6 s, CLI searches ~0.3 s, MCP calls 10–270 ms.
+- **Search relevance:** nonsense queries returned results. Two causes: keyword search OR-ed the words (any message with "nothing" matched), and the semantic minimum (0.6) sat below unrelated queries' scores (0.57–0.69; real topics 0.70–0.83). Keyword search now returns messages with every word first and marks the rest `match="partial"` (shown as "partial match" to agents, "some of the words" in the CLI/TUI); the semantic minimum is 0.7.
+- **MCP:** `get_conversation` with an unknown id now says where ids come from instead of a bare error.
+- **CLI:** `anam-web` took no arguments (`--help` started the server); progress printed hundreds of `\r` updates into logs; `anam connect gemini` was "Unknown tool" (aliases now); `anam devices` showed same-named computers identically (short id added).
+- **Clean installs (Linux container):** wheel install, setup, imports from Claude Code/Codex/Gemini CLI/ChatGPT export, connect/disconnect preserving other config, MCP over stdio, share/join both directions with ciphertext-only folder, web UI host check and CORS, semantic model download, upgrade from PyPI 0.1.1 data: all pass.
+- **Node (Docker image):** link, upload, OAuth sign-in (PKCE + consent), MCP over HTTP search and remember, notes syncing back, read-only scope, bad token, activity, revoke, rate limiting: all pass.
+- **Tests:** 124 → 134 (partial-match ranking, unknown-id error, tool aliases, `anam-web` arguments, quiet progress).

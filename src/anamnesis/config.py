@@ -21,7 +21,9 @@ class Settings(BaseModel):
     data_dir: Path = DEFAULT_DATA_DIR
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
     semantic_search: bool = True  # off = keyword search only (no embedding model download)
-    semantic_min_score: float = 0.6
+    # Measured on a real 9.5k-message archive: unrelated queries score 0.57–0.69, real topics
+    # 0.70–0.83. Below this, keyword search (with "partial match" labels) still finds the words.
+    semantic_min_score: float = 0.7
     sync_interval: float = 1.0  # how often the TUI / web UI check the database for changes
     memory_sync: bool = True  # import other AI tools' history in the background
     memory_sync_interval: float = 60.0

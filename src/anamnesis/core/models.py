@@ -54,6 +54,8 @@ class SearchHit(BaseModel):
     source: str | None = None
     project: str | None = None
     created_at: float | None = None
+    # Keyword hits that contain only some of the query's words ("partial"); None otherwise.
+    match: str | None = None
 
 
 class ImportedMessage(BaseModel):

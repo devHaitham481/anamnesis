@@ -68,8 +68,12 @@ def _print_report(report) -> None:  # type: ignore[no-untyped-def]
 
 
 def _progress(done: int, total: int) -> None:
-    end = "\n" if done >= total else ""
-    print(f"\rEmbedding for semantic search: {done}/{total}", end=end, flush=True)
+    if sys.stdout.isatty():
+        end = "\n" if done >= total else ""
+        print(f"\rEmbedding for semantic search: {done}/{total}", end=end, flush=True)
+    elif done >= total or done == min(64, total):  # a log or a pipe: the start and the end only
+        state = "done" if done >= total else "started"
+        print(f"Embedding for semantic search: {state} ({total} messages)", flush=True)
 
 
 _EXPORT_HELP = """where to get an export:
@@ -169,7 +173,10 @@ def cmd_search(settings: Settings, args: argparse.Namespace) -> int:
         tool = SOURCE_LABELS.get(h.source or "", h.source or "")
         con.print(
             Text.assemble(
-                "    ", look.pill(tool, look.source_color(h.source)), (f"  {where}", look.MUTED)
+                "    ",
+                look.pill(tool, look.source_color(h.source)),
+                (f"  {where}", look.MUTED),
+                ("  · some of the words" if h.match == "partial" else "", look.MUTED),
             )
         )
         body = Text(look.snippet(h.content, terms))
@@ -258,6 +265,7 @@ def cmd_connect(settings: Settings, args: argparse.Namespace) -> int:
     if args.tool in WEB_CONNECTORS:
         return connect_web(settings, args.tool)
     all_targets = targets()
+    args.tool = _tool_name(args.tool)
     if not args.tool:
         from anamnesis.cli.archive_view import render_tools
         from anamnesis.cli.look import console
@@ -288,10 +296,28 @@ def cmd_connect(settings: Settings, args: argparse.Namespace) -> int:
     return code
 
 
+# Names people type for the tools (status shows "Gemini CLI", "Claude Code", ...).
+_TOOL_ALIASES = {
+    "gemini": "gemini-cli",
+    "claude": "claude-code",
+    "claudecode": "claude-code",
+    "desktop": "claude-desktop",
+    "codex-cli": "codex",
+}
+
+
+def _tool_name(name: str | None) -> str | None:
+    if not name:
+        return name
+    key = name.strip().lower().replace("_", "-").replace(" ", "-")
+    return _TOOL_ALIASES.get(key, key)
+
+
 def cmd_disconnect(_: Settings, args: argparse.Namespace) -> int:
     from anamnesis.connect import targets
 
     all_targets = targets()
+    args.tool = _tool_name(args.tool)
     if args.tool == "all":
         chosen = [t for t in all_targets.values() if t.connected()]
         if not chosen:
@@ -367,14 +393,17 @@ def cmd_devices(settings: Settings, _: argparse.Namespace) -> int:
     except OSError as e:
         print(f"  (can't reach it right now: {e})")
         return 0
+    names = [d["name"] for d in found]
     for d in found:
+        # Two Macs both called "MacBook-Pro" would look the same: add the short id then.
+        name = d["name"] if names.count(d["name"]) == 1 else f"{d['name']} ({d['id'][:6]})"
         when = (
             dt.datetime.fromtimestamp(d["last_write"]).strftime("%Y-%m-%d %H:%M")
             if d["last_write"]
             else "never"
         )
         mark = "  (this computer)" if d["id"] == me.id else ""
-        print(f"  {d['name']:<24} last update {when}{mark}")
+        print(f"  {name:<24} last update {when}{mark}")
     return 0
 
 

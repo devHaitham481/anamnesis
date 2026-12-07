@@ -35,7 +35,9 @@ def format_hits(hits: list[SearchHit]) -> str:
         where = f" · {h.project}" if h.project else ""
         out.append(
             f"[{i}] {label(h.source)}{where} · {when(h.created_at)} · "
-            f'"{h.thread_title or "Untitled"}" (thread {h.thread_id})\n'
+            f'"{h.thread_title or "Untitled"}" (thread {h.thread_id})'
+            + (" · partial match: not all the words" if h.match == "partial" else "")
+            + "\n"
             f"{h.role}: {snippet(h.content)}"
         )
     return "\n\n".join(out)

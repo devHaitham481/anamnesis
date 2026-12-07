@@ -479,7 +479,8 @@ class AnamnesisApp(App[None]):
             for i, h in enumerate(best.values(), 1):
                 where = SOURCE_LABELS.get(h.source or "", h.source or "")
                 when = relative_time(h.created_at) if h.created_at else ""
-                meta = " · ".join(p for p in (where, project_name(h.project), when) if p)
+                partial = "some of the words" if h.match == "partial" else ""
+                meta = " · ".join(p for p in (where, project_name(h.project), when, partial) if p)
                 rows.append((h.source or "", h.thread_title or "Untitled", meta, h.content))
                 lines.append(f"{i}. **{h.thread_title}** · {meta}: {snippet(h.content, [])}")
             markdown = f"**Search: {cmd.arg}** (open with `/open N`)\n\n" + "\n".join(lines)
