@@ -93,6 +93,41 @@ async def test_archive_summary_skips_empty_and_counts_the_week(service: MemorySe
     assert summary["first"] == pytest.approx(now - 90 * 86400)
 
 
+async def test_semantic_progress_in_status(service: MemoryService, settings) -> None:  # type: ignore[no-untyped-def]
+    from anamnesis.cli import archive_view
+
+    long, now = "a message long enough to be embedded for semantic search", time.time()
+    await service.import_conversation(conv("a", "claude-code", now, long, "ok"), index=False)
+    await service.import_conversation(conv("b", "claude-code", now, long, long), index=False)
+    assert await service.db.indexable_count(20) == 3  # "ok" is too short to embed
+
+    def state() -> str | None:
+        embedded = archive_view._embedded_count(settings)
+        return archive_view.semantic_state(archive_view.Archive(embedded=embedded, indexable=3))
+
+    assert state() == "preparing 0%"
+    service.index.add([m for m in await service.db.all_messages()][:1])  # type: ignore[union-attr]
+    assert state() == "preparing 33%"
+    await service.backfill_index()
+    assert state() == "ready"
+    off = archive_view.Archive(embedded=None, indexable=3)
+    assert archive_view.semantic_state(off) is None
+
+
+def test_sync_no_embed_imports_text_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("ANAMNESIS_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr("anamnesis.ingest.runner.default_sources", lambda: [])
+
+    def no_model(*_a, **_k):  # type: ignore[no-untyped-def]
+        raise AssertionError("--no-embed must not load the embedding model")
+
+    monkeypatch.setattr("anamnesis.core.memory.OnnxEmbedder", no_model)
+    assert main(["sync", "--no-embed"]) == 0
+    assert "Embedding" not in capsys.readouterr().out
+
+
 def test_status_and_keep_commands(
     tmp_path: Path, claude_home: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:  # type: ignore[no-untyped-def]

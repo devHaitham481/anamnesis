@@ -98,12 +98,15 @@ def cmd_sync(settings: Settings, args: argparse.Namespace) -> int:
             report = await scan(service, force=args.force, index=False)
             await exchange_with_devices(service, report)
             _print_report(report)
-            await service.backfill_index(progress=_progress)
+            if not getattr(args, "no_embed", False):
+                await service.backfill_index(progress=_progress)
         if args.watch:
             print(f"Watching for new conversations every {args.interval:.0f}s (Ctrl+C to stop)…")
             await watch(service, interval=args.interval)
         return 0
 
+    if getattr(args, "no_embed", False):  # don't load (or download) the embedding model
+        settings = settings.model_copy(update={"semantic_search": False})
     try:
         return int(asyncio.run(_with_service(settings, run)))
     except KeyboardInterrupt:
@@ -452,6 +455,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--watch", action="store_true", help="keep running and import continuously")
     p.add_argument("--interval", type=float, default=30.0)
     p.add_argument("--force", action="store_true", help="re-read every file")
+    p.add_argument(
+        "--no-embed",
+        action="store_true",
+        help="import text only (keyword search); embedding for semantic search happens later",
+    )
     p = sub.add_parser(
         "import",
         help="import ChatGPT / claude.ai / Gemini Takeout exports",

@@ -100,5 +100,5 @@ Goal: test the whole product the way users meet it, before launching.
 - [x] Node in its Docker image: link (wrong password refused), upload, OAuth sign-in like claude.ai, search and notes over MCP/HTTP, notes back to the computer, read-only scope, bad token, activity, revoke, password rate limit.
 - [x] Fixes: helpful error for unknown conversation ids; `anam-web --help/--host/--port`; quiet progress in logs and pipes; tool aliases (`gemini`, `claude`, `desktop`); `anam devices` tells same-named computers apart.
 - [ ] The local web UI has no token by default: browsers can't reach it from other sites (host check, no CORS), but other user accounts on the same computer could. Consider a per-run token.
-- [ ] First sync with semantic search takes ~4 minutes for ~9k messages (embedding). Say so in setup, or embed in the background after a keyword-ready import.
-- [ ] Release 0.1.2 with these fixes.
+- [x] First sync no longer waits on embedding: setup imports text (keyword search ready in ~5 s for ~8k messages), then a detached `anam sync` embeds in the background; `anam status` shows `semantic preparing N%` / `ready`; `anam sync --no-embed`.
+- [x] Release 0.1.2 with these fixes.

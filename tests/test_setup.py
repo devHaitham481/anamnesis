@@ -134,3 +134,18 @@ def test_ctrl_c_and_crashes_end_in_one_line(
     assert "Details:" in err and "issues" in err
     log = Path(err.split("Details: ")[1].split(".log")[0] + ".log")
     assert "disk on fire" in log.read_text() and "Traceback" in log.read_text()
+
+
+def test_setup_embeds_in_the_background(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ANAMNESIS_SEMANTIC_SEARCH", "true")
+    monkeypatch.setattr(
+        "anamnesis.core.memory.OnnxEmbedder",
+        lambda *a, **k: pytest.fail("setup must not embed in the foreground"),
+    )
+    started: list[list[str]] = []
+    monkeypatch.setattr("subprocess.Popen", lambda cmd, **kwargs: started.append(cmd) or None)
+    assert main(["setup", "--yes"]) == 0
+    assert started and started[0][1:] == ["-m", "anamnesis.cli", "sync"]
+    assert "Semantic search is being prepared in the background" in capsys.readouterr().out

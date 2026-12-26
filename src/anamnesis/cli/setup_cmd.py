@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import subprocess
 import sys
+from typing import Any
 
 from rich.text import Text
 
@@ -57,6 +59,32 @@ def _cmd(text: str) -> Text:
     return Text(text, style=f"bold {RUST}")
 
 
+def start_background_embedding(settings: Settings) -> bool:
+    """Start a detached `anam sync` that embeds the archive for semantic search.
+
+    It outlives setup and holds the sync lock, so MCP servers started meanwhile don't embed
+    the same messages again. Output goes to `embed.log` in the data folder.
+    """
+    log_path = settings.data_dir / "embed.log"
+    options: dict[str, Any] = {}
+    if sys.platform == "win32":
+        options["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        options["start_new_session"] = True  # survives the terminal closing
+    try:
+        with open(log_path, "ab") as log_file:
+            subprocess.Popen(
+                [sys.executable, "-m", "anamnesis.cli", "sync"],
+                stdin=subprocess.DEVNULL,
+                stdout=log_file,
+                stderr=log_file,
+                **options,
+            )
+    except OSError:
+        return False
+    return True
+
+
 def run(settings: Settings, args: argparse.Namespace) -> int:
     from anamnesis.cli import archive_view
     from anamnesis.cli.__main__ import _tilde, cmd_sync
@@ -90,11 +118,17 @@ def run(settings: Settings, args: argparse.Namespace) -> int:
     if args.skip_import:
         _say("skipped (--skip-import)")
     else:
-        if not (settings.data_dir / "models").is_dir() and settings.semantic_search:
-            _say("First run: downloading the search model (about 70 MB, once).")
-        code = cmd_sync(settings, argparse.Namespace(watch=False, force=False, interval=30.0))
+        # Text first: keyword search works the moment this step ends. Embedding a large history
+        # takes minutes (~4 for 9k messages), so it continues in the background.
+        code = cmd_sync(
+            settings,
+            argparse.Namespace(watch=False, force=False, interval=30.0, no_embed=True),
+        )
         if code != 0:
             print(f"{PAD}Import did not finish; run `anam sync` to try again.", file=sys.stderr)
+        elif settings.semantic_search and start_background_embedding(settings):
+            _say("Keyword search works now. Semantic search is being prepared in the background")
+            _say("(a few minutes for a large history); `anam status` shows how far along it is.")
 
     _step(3, "Keeping your history")
     days = claude_code_cleanup_days()

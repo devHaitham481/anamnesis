@@ -252,3 +252,11 @@ Checked against open-source parsers and docs updated in 2025–26 (no Cursor ins
 - **Clean installs (Linux container):** wheel install, setup, imports from Claude Code/Codex/Gemini CLI/ChatGPT export, connect/disconnect preserving other config, MCP over stdio, share/join both directions with ciphertext-only folder, web UI host check and CORS, semantic model download, upgrade from PyPI 0.1.1 data: all pass.
 - **Node (Docker image):** link, upload, OAuth sign-in (PKCE + consent), MCP over HTTP search and remember, notes syncing back, read-only scope, bad token, activity, revoke, rate limiting: all pass.
 - **Tests:** 124 → 134 (partial-match ranking, unknown-id error, tool aliases, `anam-web` arguments, quiet progress).
+
+## 2026-12-26 — Setup doesn't wait for embedding
+
+- `anam setup` imports text only (`anam sync --no-embed`, which doesn't load or download the model), so keyword search works when the step ends: 4.7 s for 7,876 real messages, down from ~4 min.
+- It then starts a detached `anam sync` (own session, output in `embed.log`) that embeds everything; it holds the sync lock, so MCP servers started meanwhile don't embed the same messages too.
+- `anam status` shows `semantic: preparing N%` or `ready`, read from the vector table without loading the model.
+- Checked on a throwaway archive of this Mac's history: 19% after 45 s, `ready` when the background sync ended.
+- Tests 134 → 137.

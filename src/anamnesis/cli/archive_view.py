@@ -7,6 +7,8 @@ README screenshot is drawn by exactly the code users run.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import sqlite3
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -32,7 +34,9 @@ from anamnesis.cli.look import (
     wordmark,
 )
 from anamnesis.config import Settings
+from anamnesis.core.memory import MIN_INDEX_CHARS
 from anamnesis.core.models import SOURCE_LABELS
+from anamnesis.core.vector import DB_FILE
 from anamnesis.retention import deletes_history, kept_after_deletion
 
 WEEK = 7 * 86400
@@ -67,6 +71,8 @@ class Archive:
     messages: int = 0
     kept: dict[str, int] = field(default_factory=dict)  # tool label -> sessions it deleted
     lookups: int = 0
+    embedded: int | None = None  # messages in the semantic index; None = semantic search off
+    indexable: int = 0  # messages semantic search embeds
 
     @property
     def conversations(self) -> int:
@@ -82,15 +88,39 @@ def load(settings: Settings) -> Archive:
             summary = await db.archive_summary(since)
             ingested = await db.ingested_paths()
             lookups = await db.lookup_count(since)
+            indexable = await db.indexable_count(MIN_INDEX_CHARS)
         return Archive(
             sources=summary["sources"],
             first=summary["first"],
             messages=summary["messages"],
             kept=kept_after_deletion(ingested),
             lookups=lookups,
+            embedded=_embedded_count(settings) if settings.semantic_search else None,
+            indexable=indexable,
         )
 
     return asyncio.run(run())
+
+
+def _embedded_count(settings: Settings) -> int:
+    """Rows in the vector index, read directly: no embedding model needed."""
+    path = settings.vector_path / DB_FILE
+    if not path.is_file():
+        return 0
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM vectors").fetchone()[0])
+    except sqlite3.Error:
+        return 0
+
+
+def semantic_state(archive: Archive) -> str | None:
+    """How far semantic search is: 'ready', 'preparing 42%', or None when it's off."""
+    if archive.embedded is None or not archive.indexable:
+        return None
+    if archive.embedded >= archive.indexable:
+        return "ready"
+    return f"preparing {archive.embedded * 100 // archive.indexable}%"
 
 
 def _date(ts: float) -> str:
@@ -150,6 +180,9 @@ def render_archive(
     if kept:
         vitals.add_row("kept", f"{_plural(kept, 'deleted session')}")
     vitals.add_row("agents", f"{_plural(archive.lookups, 'lookup')} this week")
+    semantic = semantic_state(archive)
+    if semantic is not None:
+        vitals.add_row("semantic", semantic)
 
     columns = Table.grid(padding=(0, 4))
     columns.add_column()

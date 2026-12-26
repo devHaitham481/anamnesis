@@ -242,6 +242,15 @@ class Database:
             "messages": int(first[0]["n"]),
         }
 
+    async def indexable_count(self, min_chars: int) -> int:
+        """Messages semantic search embeds: not system, at least `min_chars` of text."""
+        rows = await self._fetchall(
+            "SELECT COUNT(*) AS n FROM messages WHERE role != 'system' "
+            "AND LENGTH(TRIM(content, ' ' || char(9, 10, 13))) >= ?",
+            (min_chars,),
+        )
+        return int(rows[0]["n"])
+
     async def ingested_paths(self) -> list[str]:
         """Keys of imported files: "<source>:<path>"."""
         rows = await self._fetchall("SELECT path FROM ingest_state")
