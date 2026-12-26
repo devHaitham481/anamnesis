@@ -20,6 +20,7 @@ import uvicorn
 
 from anamnesis.config import Settings
 from anamnesis.core.db import Database
+from anamnesis.web.auth import web_token
 from anamnesis.web.main import create_app
 from tests.conftest import conversation, open_service
 
@@ -71,7 +72,7 @@ def server(tmp_path: Path) -> Iterator[tuple[str, Settings]]:
         if time.time() > deadline:
             raise RuntimeError("server did not start")
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}", settings
+    yield f"http://127.0.0.1:{port}/?token={web_token(settings)}", settings
     srv.should_exit = True
     thread.join(timeout=10)
 
@@ -170,3 +171,15 @@ def test_full_web_flow(server: tuple[str, Settings], browser: object) -> None:
     expect(page.locator("#toggle-sidebar")).to_be_visible()
 
     assert errors == [], errors
+
+
+def test_without_the_key_the_page_says_how_to_get_in(
+    server: tuple[str, Settings], browser: object
+) -> None:
+    url, _ = server
+    expect = sync_api.expect
+    page = browser.new_page()  # type: ignore[attr-defined]
+    page.goto(url.split("?")[0])
+    expect(page.locator("#conn-text")).to_have_text("Locked")
+    expect(page.locator("body")).to_contain_text("printed in your terminal")
+    expect(page.locator(".thread")).to_have_count(0)

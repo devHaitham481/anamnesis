@@ -99,6 +99,6 @@ Goal: test the whole product the way users meet it, before launching.
 - [x] Clean install on Linux from the wheel: setup, Claude Code / Codex / Gemini CLI import, ChatGPT export, connect/disconnect keeping other settings, MCP, share/join between two computers (encrypted folder, wrong code refused), web UI, semantic model download, upgrade from PyPI 0.1.1 data.
 - [x] Node in its Docker image: link (wrong password refused), upload, OAuth sign-in like claude.ai, search and notes over MCP/HTTP, notes back to the computer, read-only scope, bad token, activity, revoke, password rate limit.
 - [x] Fixes: helpful error for unknown conversation ids; `anam-web --help/--host/--port`; quiet progress in logs and pipes; tool aliases (`gemini`, `claude`, `desktop`); `anam devices` tells same-named computers apart.
-- [ ] The local web UI has no token by default: browsers can't reach it from other sites (host check, no CORS), but other user accounts on the same computer could. Consider a per-run token.
+- [x] The local web UI always wants an access key: `ANAMNESIS_AUTH_TOKEN`, or a random one in `~/.anamnesis/web-token` (0600, same across restarts); `anam-web` prints the link that carries it; the page says what to do when the key is missing or wrong.
 - [x] First sync no longer waits on embedding: setup imports text (keyword search ready in ~5 s for ~8k messages), then a detached `anam sync` embeds in the background; `anam status` shows `semantic preparing N%` / `ready`; `anam sync --no-embed`.
 - [x] Release 0.1.2 with these fixes.

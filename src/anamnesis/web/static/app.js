@@ -5,7 +5,7 @@
   const $ = (sel) => document.querySelector(sel);
   const md = window.AnamnesisMarkdown;
 
-  // Optional auth token (ANAMNESIS_AUTH_TOKEN): taken from ?token=… once, then remembered.
+  // Access key: the link `anam-web` prints carries it as ?token=…; taken once, then remembered.
   const params = new URLSearchParams(location.search);
   let token = params.get("token");
   try {
@@ -20,6 +20,7 @@
     shown: new Set(),       // message ids rendered in the current thread
     ws: null,
     retry: 0,
+    locked: false,          // the server refused the access key
     source: "",             // thread-list / search filter ("" = all tools)
     sourceLabels: {},       // source name -> human label
   };
@@ -32,6 +33,12 @@
     const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
     if (token) headers["Authorization"] = "Bearer " + token;
     const res = await fetch(path, Object.assign({}, opts, { headers }));
+    if (res.status === 401) {
+      state.locked = true;
+      try { localStorage.removeItem("anamnesis-token"); } catch (_) {}
+      setConn(false, "Locked");
+      throw new Error("Open the link `anam-web` printed in your terminal: it carries the access key.");
+    }
     if (!res.ok) {
       let detail = res.statusText;
       try { const body = await res.json(); detail = body.detail || detail; } catch (_) {}
@@ -283,6 +290,7 @@
   }
 
   function connect() {
+    if (state.locked) return;  // retrying with a refused key never helps
     const proto = location.protocol === "https:" ? "wss://" : "ws://";
     const url = proto + location.host + "/ws" + (token ? "?token=" + encodeURIComponent(token) : "");
     const ws = new WebSocket(url);
@@ -371,7 +379,7 @@
       else if (state.threads.length) await openThread(state.threads[0].id);
       else $("#empty").hidden = false;
     } catch (e) {
-      addNote("Could not reach the Anamnesis server: " + e.message, "error");
+      addNote(state.locked ? e.message : "Could not reach the Anamnesis server: " + e.message, "error");
     }
     connect();
   }

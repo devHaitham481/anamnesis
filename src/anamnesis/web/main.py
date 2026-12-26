@@ -1,6 +1,6 @@
 """FastAPI backend for the memory browser: REST for conversations and search, live updates.
 
-Run with `uvicorn anamnesis.web.main:app` or `python -m anamnesis.web`.
+Run with `anam-web` (prints the link with the access key) or `uvicorn anamnesis.web.main:app`.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from anamnesis.config import Settings, load_settings
 from anamnesis.core.db import ThreadNotFoundError
 from anamnesis.core.memory import MemoryService
 from anamnesis.core.models import SOURCE_LABELS, Message, SearchHit, Thread
+from anamnesis.web.auth import web_token
 
 log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -99,9 +100,7 @@ async def watch_changes(service: MemoryService, hub: Hub, interval: float) -> No
             log.exception("change watcher iteration failed")
 
 
-def _token_ok(expected: str | None, headers: Any, query: Any) -> bool:
-    if expected is None:
-        return True
+def _token_ok(expected: str, headers: Any, query: Any) -> bool:
     auth = headers.get("authorization", "")
     supplied = auth[7:] if auth.lower().startswith("bearer ") else query.get("token", "")
     return secrets.compare_digest(supplied.encode(), expected.encode())
@@ -127,6 +126,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.token = web_token(settings)  # at startup: importing the module writes nothing
         service = await factory(settings)
         hub = Hub()
         app.state.service = service
@@ -150,13 +150,12 @@ def create_app(
             await service.close()
 
     app = FastAPI(title="Anamnesis", version="0.1.0", lifespan=lifespan)
-    token = settings.auth_token.get_secret_value() if settings.auth_token else None
     hosts = allowed_hosts or [*DEFAULT_ALLOWED_HOSTS, *settings.allowed_hosts]
 
     @app.middleware("http")
     async def require_token(request: Request, call_next: Any) -> Response:
         if request.url.path.startswith("/api/") and not _token_ok(
-            token, request.headers, request.query_params
+            request.app.state.token, request.headers, request.query_params
         ):
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
         response: Response = await call_next(request)
@@ -234,7 +233,8 @@ def create_app(
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket) -> None:
-        if not _origin_allowed(ws) or not _token_ok(token, ws.headers, ws.query_params):
+        key_ok = _token_ok(ws.app.state.token, ws.headers, ws.query_params)
+        if not _origin_allowed(ws) or not key_ok:
             await ws.close(code=1008)
             return
         await ws.accept()

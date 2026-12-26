@@ -260,3 +260,11 @@ Checked against open-source parsers and docs updated in 2025–26 (no Cursor ins
 - `anam status` shows `semantic: preparing N%` or `ready`, read from the vector table without loading the model.
 - Checked on a throwaway archive of this Mac's history: 19% after 45 s, `ready` when the background sync ended.
 - Tests 134 → 137.
+
+## 2026-12-26 — Web UI access key
+
+- Other user accounts on the same computer could reach the web UI on 127.0.0.1 (the host check and missing CORS only keep websites out). Every `/api/` and `/ws` request now needs a key.
+- The key is `ANAMNESIS_AUTH_TOKEN` if set, otherwise a random one created on first start in `web-token` in the data folder (0600, created with O_EXCL, permissions repaired if loosened). It stays the same across restarts, so bookmarks and the key the page remembers keep working; a per-run key would have broken both.
+- `anam-web` prints `Open http://127.0.0.1:8000/?token=…`. The key is read when the server starts, so importing `anamnesis.web.main` writes nothing.
+- The page, on a 401: forgets the stored key, shows "Locked" and says to open the printed link, and stops reconnecting.
+- Checked live: no key 401, key 200, file `-rw-------`. Tests 137 → 141 (default lock, file repair, link, locked page in Chromium).

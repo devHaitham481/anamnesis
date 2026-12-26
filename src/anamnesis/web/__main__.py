@@ -27,6 +27,12 @@ def main(argv: list[str] | None = None) -> None:
         help="port (default 8000)",
     )
     a = ap.parse_args(argv)
+    from anamnesis.config import load_settings
+    from anamnesis.web.auth import browser_url, web_token
+
+    url = browser_url(a.host, a.port, web_token(load_settings()))
+    print(f"Open {url}", flush=True)
+    print("(the link carries this computer's access key; keep it to yourself)", flush=True)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     uvicorn.run("anamnesis.web.main:app", host=a.host, port=a.port)
 

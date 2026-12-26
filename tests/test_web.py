@@ -16,12 +16,16 @@ from anamnesis.config import Settings
 from anamnesis.core.db import Database
 from anamnesis.core.memory import MemoryService
 from anamnesis.core.models import ImportedConversation
+from anamnesis.web.auth import TOKEN_FILE, browser_url, web_token
 from anamnesis.web.main import create_app
 from tests.conftest import conversation, open_service
 
 
 def make_client(settings: Settings, **kw: Any) -> TestClient:
-    return TestClient(create_app(settings, open_service, **kw))
+    """A client that sends this computer's access key, as the printed link makes the page do."""
+    key = web_token(settings)
+    app = create_app(settings, open_service, **kw)
+    return TestClient(app, headers={"Authorization": f"Bearer {key}"})
 
 
 @pytest.fixture
@@ -154,7 +158,8 @@ def test_rejects_foreign_origin_and_host(client: TestClient) -> None:
 
 def test_auth_token(settings: Settings) -> None:
     s = settings.model_copy(update={"auth_token": SecretStr("s3cret")})
-    with make_client(s) as c:
+    assert web_token(s) == "s3cret"  # ANAMNESIS_AUTH_TOKEN wins over the stored key
+    with TestClient(create_app(s, open_service)) as c:
         assert c.get("/").status_code == 200  # static shell is public
         assert c.get("/api/threads").status_code == 401
         assert c.get("/api/threads", headers={"Authorization": "Bearer nope"}).status_code == 401
@@ -166,6 +171,39 @@ def test_auth_token(settings: Settings) -> None:
         with c.websocket_connect("/ws?token=s3cret") as ws:
             ws.send_json({"type": "ping"})
             assert ws.receive_json() == {"type": "pong"}
+
+
+def test_locked_by_default_with_a_stored_key(settings: Settings) -> None:
+    key = web_token(settings)
+    path = settings.data_dir / TOKEN_FILE
+    assert path.stat().st_mode & 0o777 == 0o600  # other accounts can't read it
+    assert web_token(settings) == key  # same key across restarts: bookmarks keep working
+    with TestClient(create_app(settings, open_service)) as c:
+        assert c.get("/").status_code == 200  # the page shell, which explains how to get in
+        assert c.get("/api/threads").status_code == 401
+        assert c.get(f"/api/threads?token={key}").status_code == 200
+        with pytest.raises(WebSocketDisconnect):
+            with c.websocket_connect("/ws") as ws:
+                ws.receive_json()
+        with c.websocket_connect(f"/ws?token={key}") as ws:
+            ws.send_json({"type": "ping"})
+            assert ws.receive_json() == {"type": "pong"}
+
+
+def test_stored_key_repairs_itself(settings: Settings) -> None:
+    path = settings.data_dir / TOKEN_FILE
+    settings.data_dir.mkdir(parents=True)
+    path.write_text("")  # interrupted write
+    key = web_token(settings)
+    assert key and path.read_text().strip() == key
+    path.chmod(0o644)  # restored from a backup with looser permissions
+    assert web_token(settings) == key and path.stat().st_mode & 0o777 == 0o600
+
+
+def test_browser_url() -> None:
+    assert browser_url("127.0.0.1", 8000, "k") == "http://127.0.0.1:8000/?token=k"
+    assert browser_url("0.0.0.0", 9000, "k") == "http://127.0.0.1:9000/?token=k"
+    assert browser_url("::1", 8000, "k") == "http://[::1]:8000/?token=k"
 
 
 def test_module_level_app_imports() -> None:

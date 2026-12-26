@@ -157,7 +157,7 @@ anam mcp                  the MCP server (connected tools start it for you)
 <details>
 <summary>Web UI, API and configuration</summary>
 
-`anam-web`, then open http://127.0.0.1:8000. Endpoints: `GET /api/sources`, `/api/threads`, `/api/threads/{id}/messages`, `/api/search?q=&source=`, `PATCH`/`DELETE /api/threads/{id}`, and `WS /ws` for live updates. To reach it from other devices, set `ANAMNESIS_HOST=0.0.0.0`, `ANAMNESIS_ALLOWED_HOSTS` and `ANAMNESIS_AUTH_TOKEN`.
+`anam-web`, then open the link it prints (it carries an access key kept in `~/.anamnesis/web-token`, so other accounts on the computer can't read your memory). Endpoints: `GET /api/sources`, `/api/threads`, `/api/threads/{id}/messages`, `/api/search?q=&source=`, `PATCH`/`DELETE /api/threads/{id}`, and `WS /ws` for live updates. To reach it from other devices, set `ANAMNESIS_HOST=0.0.0.0` and `ANAMNESIS_ALLOWED_HOSTS` (and optionally your own `ANAMNESIS_AUTH_TOKEN`).
 
 Nothing needs configuring. Settings come from the environment or `.env` (see [`.env.example`](https://github.com/devHaitham481/anamnesis/blob/main/.env.example)). Data and logs live in `~/.anamnesis`.
 </details>
