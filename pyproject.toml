@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anamnesis-cli"
-version = "0.1.3"
+version = "0.1.4"
 description = "One local memory shared by all your AI tools (Claude Code, Codex, Gemini CLI, Cursor, ChatGPT, claude.ai, Gemini)"
 readme = "README.md"
 license = "MIT"
@@ -23,7 +23,7 @@ dependencies = [
     "aiosqlite>=0.20",
     "numpy>=1.26",
     "onnxruntime>=1.17",
-    "tokenizers>=0.15",
+    "tokenizers>=0.15,<1",  # 1.0 renamed enable_truncation / enable_padding / encode_batch
     "huggingface_hub>=0.20",
     "textual>=0.80",
     "fastapi>=0.110",

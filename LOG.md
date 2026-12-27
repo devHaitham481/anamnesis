@@ -268,3 +268,9 @@ Checked against open-source parsers and docs updated in 2025–26 (no Cursor ins
 - `anam-web` prints `Open http://127.0.0.1:8000/?token=…`. The key is read when the server starts, so importing `anamnesis.web.main` writes nothing.
 - The page, on a 401: forgets the stored key, shows "Locked" and says to open the printed link, and stops reconnecting.
 - Checked live: no key 401, key 200, file `-rw-------`. Tests 137 → 141 (default lock, file repair, link, locked page in Chromium).
+
+## 2026-12-27 — 0.1.3 released; tokenizers 1.0 broke semantic search on fresh installs
+
+- 0.1.3 is on PyPI (release and Docker image workflows passed). CI failed in mypy: `tokenizers` 1.0.1 has no `enable_truncation` / `enable_padding` / `encode_batch`.
+- Not only typing: a fresh install of 0.1.3 (and 0.1.2) gets tokenizers 1.0.1, loading the embedder raises, the error is caught, and semantic search is silently off (keyword search still works). Installs that already have tokenizers 0.x are unaffected.
+- 0.1.4 pins `tokenizers>=0.15,<1`. Checked from a fresh venv with the built wheel: tokenizers 0.23.3, embeddings work (related 0.87, unrelated 0.48).

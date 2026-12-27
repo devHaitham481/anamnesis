@@ -102,3 +102,4 @@ Goal: test the whole product the way users meet it, before launching.
 - [x] The local web UI always wants an access key: `ANAMNESIS_AUTH_TOKEN`, or a random one in `~/.anamnesis/web-token` (0600, same across restarts); `anam-web` prints the link that carries it; the page says what to do when the key is missing or wrong.
 - [x] First sync no longer waits on embedding: setup imports text (keyword search ready in ~5 s for ~8k messages), then a detached `anam sync` embeds in the background; `anam status` shows `semantic preparing N%` / `ready`; `anam sync --no-embed`.
 - [x] Release 0.1.2 with these fixes.
+- [ ] Support `tokenizers` 1.0 (renamed `enable_truncation`, `enable_padding`, `encode_batch`); pinned `<1` in 0.1.4 until then.
